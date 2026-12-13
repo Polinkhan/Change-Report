@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change report</title>
+<style>
+:root{
+  --bg:#f7f7f5;--panel:#ffffff;--ink:#1b1d21;--muted:#646a73;--line:#e3e4e1;--soft:#f0f1ee;
+  --add:#1f8a4c;--add-bg:#e5f6ec;--del:#c2362f;--del-bg:#fbe9e7;--mod:#b26b00;--mod-bg:#fdf2dc;
+  --acc:#3b5bdb;--acc-bg:#e8edff;--note:#fff8d6;--note-line:#e6c200;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121417;--panel:#1a1d21;--ink:#e7e9ec;--muted:#9aa1ab;--line:#2b2f35;--soft:#22262b;
+  --add:#4cc283;--add-bg:#163323;--del:#ff7b72;--del-bg:#3a1c1b;--mod:#f0b443;--mod-bg:#3a2d12;
+  --acc:#8ca2ff;--acc-bg:#1f2747;--note:#3a3313;--note-line:#c9a800;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans)}
+a{color:var(--acc)}
+code,pre,.mono{font-family:var(--mono);font-size:12.5px}
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;max-width:1360px;margin:0 auto;padding:28px}
+nav{position:sticky;top:20px;align-self:start}
+nav .brand{font-weight:700;letter-spacing:.02em;margin-bottom:14px;font-size:13px;color:var(--muted);text-transform:uppercase}
+nav a{display:flex;justify-content:space-between;padding:6px 10px;border-radius:7px;color:var(--ink);text-decoration:none;font-size:13.5px}
+nav a:hover,nav a.on{background:var(--soft)}
+nav a .n{color:var(--muted);font-variant-numeric:tabular-nums}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);padding:16px}nav{position:static}}
+header h1{font-size:26px;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
+header .task{color:var(--muted);margin:0 0 14px;max-width:80ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px;color:var(--muted);font-size:12.5px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);white-space:nowrap}
+.verdict{margin:20px 0 6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.stat .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--soft);margin-top:8px}
+.bar i{display:block;height:100%}
+section{margin-top:34px}
+section>h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+section>p.lede{margin:0 0 14px;color:var(--muted);font-size:13.5px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.grid3 h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.grid3 p{margin:0}
+table.ba{width:100%;border-collapse:collapse;margin-top:12px}
+table.ba th,table.ba td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+table.ba th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
+td.before{background:var(--del-bg)}td.after{background:var(--add-bg)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.list li:last-child{border-bottom:0}
+.dot{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;margin-top:1px}
+.ok{background:var(--add)}.bad{background:var(--del)}.warn{background:var(--mod)}.info{background:var(--acc)}.idle{background:var(--muted)}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.b-added{background:var(--add-bg);color:var(--add)}.b-deleted,.b-removed{background:var(--del-bg);color:var(--del)}
+.b-modified,.b-changed,.b-renamed{background:var(--mod-bg);color:var(--mod)}
+.b-high{background:var(--del-bg);color:var(--del)}.b-medium{background:var(--mod-bg);color:var(--mod)}.b-low{background:var(--soft);color:var(--muted)}
+.b-passed{background:var(--add-bg);color:var(--add)}.b-failed{background:var(--del-bg);color:var(--del)}
+.b-not_run,.b-claimed{background:var(--soft);color:var(--muted)}.b-claimed{color:var(--mod)}
+.b-cat{background:var(--soft);color:var(--muted);text-transform:none}
+/* tree */
+.tree{font-size:13px}
+.trow{display:grid;grid-template-columns:minmax(0,1fr) 230px 96px;gap:12px;align-items:center;padding:4px 8px;border-radius:6px}
+.trow.file{cursor:pointer}.trow.file:hover{background:var(--soft)}
+.tname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tname .ic{display:inline-block;width:16px;color:var(--muted)}
+.dir .tname{color:var(--muted);font-weight:600}
+.tbars{display:flex;height:10px;justify-content:center}
+.tbars .l{display:flex;justify-content:flex-end;width:50%}.tbars .r{width:50%}
+.tbars i{display:block;height:100%}
+.tbars .l i{background:var(--del);border-radius:3px 0 0 3px}.tbars .r i{background:var(--add);border-radius:0 3px 3px 0}
+.tnum{font-family:var(--mono);font-size:12px;text-align:right;white-space:nowrap}
+.tnum .a{color:var(--add)}.tnum .d{color:var(--del)}
+.comp{display:flex;height:26px;border-radius:8px;overflow:hidden;margin-bottom:6px}
+.comp div{display:flex;align-items:center;justify-content:center;font-size:11.5px;color:#fff;font-weight:600;min-width:2px;overflow:hidden;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin:6px 0 12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+/* flow */
+.flowbox{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+.flowbox svg{display:block;margin:0 auto}
+.flowbox .node{cursor:default}.flowbox .node.link{cursor:pointer}
+.flowbox .node.link:hover rect{stroke-width:2.5}
+/* verify */
+.vcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
+.vcard.done{opacity:.72}
+.vcard input[type=checkbox]{width:20px;height:20px;margin-top:2px;accent-color:var(--add);cursor:pointer}
+.vhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vhead strong{font-size:14.5px}
+.cmd{display:flex;align-items:stretch;margin-top:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.cmd pre{margin:0;padding:8px 10px;flex:1;overflow:auto;background:var(--soft);white-space:pre-wrap;word-break:break-all}
+.cmd button{border:0;border-left:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 12px;cursor:pointer;font:12px var(--sans)}
+.cmd button:hover{background:var(--soft)}
+.vcard ol{margin:8px 0 0;padding-left:20px}
+.exp{margin-top:8px;font-size:13px}.exp b{color:var(--muted);font-weight:600}
+details.ev{margin-top:8px}details.ev summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+details.ev pre{background:var(--soft);padding:8px 10px;border-radius:8px;overflow:auto;max-height:260px;margin:6px 0 0;white-space:pre-wrap}
+.progress{display:flex;align-items:center;gap:12px;margin-bottom:12px;font-size:13px;color:var(--muted)}
+.progress .bar{flex:1;margin:0}
+/* diff */
+details.file{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+details.file>summary{list-style:none;cursor:pointer;padding:11px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+details.file>summary::-webkit-details-marker{display:none}
+details.file>summary .chev{transition:transform .15s;color:var(--muted)}
+details.file[open]>summary .chev{transform:rotate(90deg)}
+details.file>summary .path{font-family:var(--mono);font-size:13px;font-weight:600;word-break:break-all}
+details.file>summary .grow{flex:1}
+.fbody{border-top:1px solid var(--line)}
+.why{padding:12px 16px;background:var(--acc-bg);font-size:13.5px}
+.why b{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--acc);display:block;margin-bottom:2px}
+.why.missing{background:var(--mod-bg)}.why.missing b{color:var(--mod)}
+.fmeta{padding:8px 16px;font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line)}
+.findings{padding:8px 16px;border-top:1px solid var(--line);font-size:12.5px}
+.findings div{padding:2px 0}
+table.diff{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.5px;table-layout:fixed}
+table.diff td{padding:0 8px;vertical-align:top;white-space:pre-wrap;word-break:break-word}
+table.diff td.ln{width:52px;text-align:right;color:var(--muted);user-select:none;opacity:.8;font-size:11.5px;padding-top:1px}
+table.diff td.sg{width:18px;user-select:none;color:var(--muted)}
+table.diff tr.add{background:var(--add-bg)}table.diff tr.add td.sg{color:var(--add)}
+table.diff tr.del{background:var(--del-bg)}table.diff tr.del td.sg{color:var(--del)}
+table.diff tr.hunk td{background:var(--soft);color:var(--muted);padding:4px 8px;font-size:12px}
+table.diff tr.note td{background:var(--note);border-left:3px solid var(--note-line);font-family:var(--sans);font-size:13px;padding:6px 12px;white-space:normal}
+table.diff tr.flag td{background:var(--mod-bg);font-family:var(--sans);font-size:12.5px;padding:4px 12px;color:var(--mod);white-space:normal}
+.toolbar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 11px;border-radius:7px;cursor:pointer;font:13px var(--sans)}
+.btn:hover{background:var(--soft)}
+.empty{color:var(--muted);font-style:italic}
+.rb pre{background:var(--soft);padding:10px 12px;border-radius:8px;overflow:auto;margin:8px 0 0;white-space:pre-wrap;word-break:break-all}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.two h3{margin:0 0 8px;font-size:14px}
+footer{margin:40px 0 10px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+<script>
+const DATA = /*__REPORT_DATA__*/null;
+(function(){
+if(!DATA){document.getElementById('main').textContent='No report data embedded.';return;}
+const F=DATA.facts, N=DATA.narrative||{}, T=DATA.trust;
+const $=(t,a={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==='class')e.className=v;else if(k==='html')e.innerHTML=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v!==undefined&&v!==null&&v!==false)e.setAttribute(k,v)}for(const c of kids.flat()){if(c===null||c===undefined||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e};
+const SVG=(t,a={})=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[k,v]of Object.entries(a))e.setAttribute(k,v);return e};
+const main=document.getElementById('main'), nav=document.getElementById('nav');
+const nfiles={};(N.files||[]).forEach(f=>nfiles[f.path]=f);
+const fileId=p=>'f-'+p.replace(/[^a-zA-Z0-9]/g,'_');
+const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const sections=[];
+function section(id,title,lede,count){const s=$('section',{id},$('h2',{},title),lede?$('p',{class:'lede'},lede):null);sections.push({id,title,count});main.append(s);return s}
+function goFile(p){const d=document.getElementById(fileId(p));if(!d)return;d.open=true;d.dispatchEvent(new Event('toggle'));d.scrollIntoView({behavior:'smooth',block:'start'})}
+
+/* ---------- header ---------- */
+const V=N.verification||[];
+const vc={passed:0,failed:0,not_run:0,claimed:0};V.forEach(v=>vc[v.status]=(vc[v.status]||0)+1);
+const head=$('header',{},
+  $('h1',{},N.title||'Change report'),
+  N.task?$('p',{class:'task'},'Task: '+N.task):null,
+  $('div',{class:'meta'},
+    $('span',{class:'chip'},'📁 '+F.repo),
+    F.branch?$('span',{class:'chip'},'⎇ '+F.branch+(F.head?' @ '+F.head:'')):null,
+    $('span',{class:'chip',title:F.base_label},'Base: '+(F.base_label.length>60?F.base_label.slice(0,58)+'…':F.base_label)),
+    N.agent?$('span',{class:'chip'},'🤖 '+N.agent):null,
+    $('span',{class:'chip'},'🕒 '+new Date(F.generated).toLocaleString())));
+main.append(head);
+
+const unexplained=T.unexplained.length, highW=F.warnings.filter(w=>w.level==='high').length;
+const verdict=$('div',{class:'verdict'});
+const stat=(k,v,s,bar)=>$('div',{class:'stat'},$('div',{class:'k'},k),$('div',{class:'v'},v),s?$('div',{class:'s'},s):null,bar||null);
+const mkbar=parts=>{const tot=parts.reduce((a,p)=>a+p[0],0)||1;return $('div',{class:'bar'},parts.map(p=>$('i',{style:`width:${p[0]/tot*100}%;background:${p[1]}`})))};
+verdict.append(
+  stat('Files changed',F.totals.files,`+${F.totals.additions} added · −${F.totals.deletions} removed`,mkbar([[F.totals.additions,'var(--add)'],[F.totals.deletions,'var(--del)']])),
+  stat('Checks run by the AI',`${vc.passed}/${V.length}`,`${vc.passed} passed · ${vc.failed} failed · ${vc.not_run+vc.claimed} not proven`,mkbar([[vc.passed,'var(--add)'],[vc.failed,'var(--del)'],[vc.not_run+vc.claimed,'var(--line)']])),
+  stat('Explained changes',`${T.explained.length}/${F.totals.files}`,unexplained?`${unexplained} file(s) changed with no explanation`:'Every changed file is explained',mkbar([[T.explained.length,'var(--acc)'],[unexplained,'var(--mod)']])),
+  stat('Warnings',F.warnings.length+(N.risks||[]).length,highW?`${highW} high-severity automated warning(s)`:'Automated scan + AI-declared risks'));
+main.append(verdict);
+
+/* ---------- summary ---------- */
+if(N.summary||N.root_cause||N.approach||(N.before_after||[]).length){
+  const s=section('summary','Summary','What was wrong, what the AI did, and what behaves differently now.');
+  const g=$('div',{class:'grid3'});
+  [['What changed',N.summary],['Root cause',N.root_cause],['Approach',N.approach]].forEach(([h,t])=>{if(t)g.append($('div',{class:'card'},$('h3',{},h),$('p',{},t)))});
+  s.append(g);
+  if((N.before_after||[]).length){
+    const tb=$('table',{class:'ba'},$('tr',{},$('th',{},'Scenario'),$('th',{},'Before'),$('th',{},'After')));
+    N.before_after.forEach(r=>tb.append($('tr',{},$('td',{},r.aspect||''),$('td',{class:'before'},r.before||''),$('td',{class:'after'},r.after||''))));
+    s.append($('div',{class:'card',style:'margin-top:12px;padding:6px 6px'},tb));
+  }
+}
+
+/* ---------- trust check ---------- */
+{
+  const s=section('trust','Trust check','The facts from git compared with what the AI said it did. Look at anything that isn\'t green first.',T.issues.length||null);
+  const ul=$('ul',{class:'list'});
+  const li=(cls,sym,body)=>ul.append($('li',{},$('span',{class:'dot '+cls},sym),$('div',{},body)));
+  if(!unexplained)li('ok','✓','All '+F.totals.files+' changed files are explained by the AI.');
+  T.unexplained.forEach(p=>li('warn','!',$('span',{},'Changed but not explained: ',$('a',{href:'#',onclick:e=>{e.preventDefault();goFile(p)}},p),'. Ask the AI why this file changed.')));
+  T.claimed_unchanged.forEach(p=>li('bad','✗',$('span',{},'The AI described ',$('code',{},p),' but that file did not actually change.')));
+  if(vc.failed)li('bad','✗',`${vc.failed} verification check(s) FAILED.`);
+  if(vc.claimed)li('warn','!',`${vc.claimed} check(s) marked passed with no output shown: treat them as unverified.`);
+  if(vc.not_run)li('idle','–',`${vc.not_run} check(s) were not run by the AI. You need to run them.`);
+  if(V.length&&vc.passed===V.length)li('ok','✓','All verification checks were run and passed, with evidence.');
+  F.warnings.forEach(w=>li(w.level==='high'?'bad':w.level==='medium'?'warn':'info',w.level==='high'?'!':'i',$('span',{},$('span',{class:'badge b-'+w.level},w.level),' ',w.text,' ',$('span',{class:'badge b-cat'},'auto-detected'))));
+  s.append($('div',{class:'card'},ul));
+  if(T.review_order.length>1){
+    const ol=$('ol',{style:'margin:6px 0 0;padding-left:22px'});
+    T.review_order.slice(0,12).forEach(p=>{const r=(nfiles[p]||{}).risk;ol.append($('li',{},$('a',{href:'#',onclick:e=>{e.preventDefault();goFile(p)}},p),' ',r?$('span',{class:'badge b-'+r},r):null))});
+    s.append($('div',{class:'card',style:'margin-top:12px'},$('strong',{},'Suggested review order'),$('div',{class:'lede',style:'color:var(--muted);font-size:12.5px'},'Riskiest and largest first.'),ol));
+  }
+}
+
+/* ---------- change map ---------- */
+{
+  const s=section('map','Where the code changed','Every changed file, grouped by folder. Bar length is lines removed (left) and added (right). Click a file to open its diff.',F.totals.files);
+  const card=$('div',{class:'card'});
+  const cats={};F.files.forEach(f=>{cats[f.category]=(cats[f.category]||0)+f.additions+f.deletions+1});
+  const catColor={source:'#3b5bdb',test:'#1f8a4c',config:'#b26b00',docs:'#7048e8',migration:'#c2362f',ci:'#0c8599',lockfile:'#868e96',asset:'#d6336c'};
+  const tot=Object.values(cats).reduce((a,b)=>a+b,0)||1;
+  const comp=$('div',{class:'comp'});
+  Object.entries(cats).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>comp.append($('div',{style:`width:${v/tot*100}%;background:${catColor[c]||'#868e96'}`,title:`${c}: ${v} lines`},v/tot>.08?c:'')));
+  card.append($('div',{style:'font-size:12px;color:var(--muted);margin-bottom:6px'},'Change composition by kind of file'),comp,
+    $('div',{class:'legend'},Object.keys(cats).map(c=>$('span',{},$('i',{style:'background:'+(catColor[c]||'#868e96')}),c))));
+  // tree
+  const root={name:'',dirs:{},files:[],a:0,d:0};
+  F.files.forEach(f=>{const parts=f.path.split('/');let n=root;n.a+=f.additions;n.d+=f.deletions;parts.slice(0,-1).forEach(p=>{n=n.dirs[p]=n.dirs[p]||{name:p,dirs:{},files:[],a:0,d:0};n.a+=f.additions;n.d+=f.deletions});n.files.push(f)});
+  const maxSide=Math.max(1,...F.files.map(f=>Math.max(f.additions,f.deletions)));
+  const tree=$('div',{class:'tree'});
+  const bars=(a,d)=>$('div',{class:'tbars'},$('div',{class:'l'},$('i',{style:`width:${Math.min(100,d/maxSide*100)}%`})),$('div',{class:'r'},$('i',{style:`width:${Math.min(100,a/maxSide*100)}%`})));
+  const nums=(a,d)=>$('div',{class:'tnum'},$('span',{class:'a'},'+'+a),' ',$('span',{class:'d'},'−'+d));
+  function walk(n,depth,prefix){
+    // collapse single-child dir chains
+    Object.values(n.dirs).sort((x,y)=>x.name.localeCompare(y.name)).forEach(dn=>{
+      let name=dn.name,cur=dn;while(!cur.files.length&&Object.keys(cur.dirs).length===1){cur=Object.values(cur.dirs)[0];name+='/'+cur.name}
+      tree.append($('div',{class:'trow dir'},$('div',{class:'tname',style:`padding-left:${depth*16}px`},$('span',{class:'ic'},'▾'),name+'/'),$('div'),$('div')));
+      walk(cur,depth+1);
+    });
+    n.files.sort((x,y)=>x.path.localeCompare(y.path)).forEach(f=>{
+      const nf=nfiles[f.path];
+      tree.append($('div',{class:'trow file',onclick:()=>goFile(f.path),title:(nf&&nf.why)||'No explanation provided'},
+        $('div',{class:'tname',style:`padding-left:${depth*16}px`},$('span',{class:'ic'},'•'),f.path.split('/').pop(),' ',
+          $('span',{class:'badge b-'+f.status},f.status),' ',
+          !nf?$('span',{class:'badge b-medium',title:'Changed, but the AI did not explain this file'},'unexplained'):null,
+          f.sensitive.length?$('span',{class:'badge b-high',title:f.sensitive.join('\n')},'sensitive'):null,
+          f.findings.length?$('span',{class:'badge b-medium',title:f.findings.map(x=>x.label).join('\n')},f.findings.length+' flag'+(f.findings.length>1?'s':'')):null),
+        bars(f.additions,f.deletions),nums(f.additions,f.deletions)));
+    });
+  }
+  walk(root,0);
+  if(!F.files.length)tree.append($('div',{class:'empty'},'No changes found against the base.'));
+  card.append(tree);s.append(card);
+}
+
+/* ---------- flow ---------- */
+{
+  const flow=N.flow||{};const nodes=(flow.nodes||[]).map(n=>Object.assign({},n));
+  const s=section('flow','How the pieces connect','How the changed code fits into the system. Changed parts are coloured; follow the arrows to see what a change can affect.');
+  if(!nodes.length){s.append($('div',{class:'card empty'},'The AI did not provide a flow diagram.'))}
+  else{
+    const byId={};nodes.forEach(n=>byId[n.id]=n);
+    const edges=(flow.edges||[]).filter(e=>byId[e.from]&&byId[e.to]&&e.from!==e.to);
+    const adj={};nodes.forEach(n=>adj[n.id]=[]);edges.forEach(e=>adj[e.from].push(e));
+    const st={},back=new Set();
+    const dfs=u=>{st[u]=1;for(const e of adj[u]){if(st[e.to]===1)back.add(e);else if(!st[e.to])dfs(e.to)}st[u]=2};
+    nodes.forEach(n=>{if(!st[n.id])dfs(n.id)});
+    const fwd=edges.filter(e=>!back.has(e));
+    const indeg={};nodes.forEach(n=>indeg[n.id]=0);fwd.forEach(e=>indeg[e.to]++);
+    const layer={};const q=nodes.filter(n=>!indeg[n.id]).map(n=>n.id);q.forEach(id=>layer[id]=0);
+    while(q.length){const u=q.shift();for(const e of adj[u]){if(back.has(e))continue;layer[e.to]=Math.max(layer[e.to]||0,layer[u]+1);if(--indeg[e.to]===0)q.push(e.to)}}
+    const cols=[];nodes.forEach(n=>{const l=layer[n.id]||0;(cols[l]=cols[l]||[]).push(n)});
+    for(let pass=0;pass<3;pass++)for(let l=1;l<cols.length;l++){if(!cols[l])continue;const pos={};(cols[l-1]||[]).forEach((n,i)=>pos[n.id]=i);
+      cols[l].forEach((n,i)=>{const ps=fwd.filter(e=>e.to===n.id&&pos[e.from]!==undefined).map(e=>pos[e.from]);n._b=ps.length?ps.reduce((a,b)=>a+b,0)/ps.length:i});cols[l].sort((a,b)=>a._b-b._b)}
+    const H=58,VG=30,HG=110,PAD=24;
+    const ctx=document.createElement('canvas').getContext('2d');ctx.font='600 13px '+cssv('--sans');
+    const ctx2=document.createElement('canvas').getContext('2d');ctx2.font='11px '+cssv('--mono');
+    nodes.forEach(n=>{const sub=n.file?n.file.split('/').slice(-2).join('/'):(n.kind||'');n._sub=sub;n.w=Math.max(130,Math.min(260,Math.max(ctx.measureText(n.label||n.id).width,ctx2.measureText(sub).width)+30))});
+    let x=PAD;const colX=[],colW=[];cols.forEach((c,i)=>{colX[i]=x;colW[i]=Math.max(...(c||[]).map(n=>n.w),0);x+=colW[i]+HG});
+    const maxRows=Math.max(...cols.map(c=>(c||[]).length));const totalH=maxRows*(H+VG)-VG;
+    cols.forEach((c,i)=>{if(!c)return;const ch=c.length*(H+VG)-VG,off=(totalH-ch)/2;c.forEach((n,j)=>{n.x=colX[i]+(colW[i]-n.w)/2;n.y=PAD+off+j*(H+VG)})});
+    const W=x-HG+PAD, HH=totalH+PAD*2+(back.size?40:0);
+    const svg=SVG('svg',{width:W,height:HH,viewBox:`0 0 ${W} ${HH}`,role:'img','aria-label':'Flow diagram of the changed components'});
+    const defs=SVG('defs');
+    [['arr',cssv('--muted')],['arrc',cssv('--mod')]].forEach(([id,c])=>{const m=SVG('marker',{id,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'});m.append(SVG('path',{d:'M0,0L10,5L0,10z',fill:c}));defs.append(m)});
+    svg.append(defs);
+    const col={added:['--add-bg','--add'],changed:['--mod-bg','--mod'],removed:['--del-bg','--del'],unchanged:['--panel','--line']};
+    const labels=[];
+    edges.forEach(e=>{const a=byId[e.from],b=byId[e.to];let d,lx,ly;
+      if(back.has(e)||a.x>=b.x){const y=Math.max(a.y,b.y)+H;const dip=y+34;d=`M${a.x+a.w/2},${a.y+H} C${a.x+a.w/2},${dip} ${b.x+b.w/2},${dip} ${b.x+b.w/2},${b.y+H+2}`;lx=(a.x+a.w/2+b.x+b.w/2)/2;ly=dip-6}
+      else{const x1=a.x+a.w,y1=a.y+H/2,x2=b.x-2,y2=b.y+H/2,mx=(x1+x2)/2;d=`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;lx=mx;ly=(y1+y2)/2}
+      const hot=e.changed||e.status==='added'||e.status==='changed';
+      svg.append(SVG('path',{d,fill:'none',stroke:cssv(hot?'--mod':'--muted'),'stroke-width':hot?2.2:1.4,'stroke-dasharray':(back.has(e)||e.status==='removed')?'5 4':'none','marker-end':`url(#${hot?'arrc':'arr'})`,opacity:hot?1:.75}));
+      if(e.label)labels.push([lx,ly,e.label,hot])});
+    nodes.forEach(n=>{const [bg,bd]=col[n.status]||col.unchanged;const g=SVG('g',{class:'node'+(n.file?' link':''),transform:`translate(${n.x},${n.y})`});
+      const r=SVG('rect',{width:n.w,height:H,rx:10,fill:cssv(bg),stroke:cssv(bd),'stroke-width':n.status==='unchanged'?1.2:1.8});if(n.status==='removed')r.setAttribute('stroke-dasharray','5 4');
+      const t=SVG('text',{x:n.w/2,y:n._sub?24:H/2+5,'text-anchor':'middle','font-size':13,'font-weight':600,fill:cssv('--ink'),'font-family':cssv('--sans')});t.textContent=n.label||n.id;
+      g.append(r,t);
+      if(n._sub){const t2=SVG('text',{x:n.w/2,y:42,'text-anchor':'middle','font-size':11,fill:cssv('--muted'),'font-family':cssv('--mono')});t2.textContent=n._sub;g.append(t2)}
+      if(n.status!=='unchanged'){const tg=SVG('text',{x:n.w-8,y:13,'text-anchor':'end','font-size':9,'font-weight':700,fill:cssv(bd),'font-family':cssv('--sans'),'letter-spacing':'.06em'});tg.textContent=n.status.toUpperCase();g.append(tg)}
+      const tip=SVG('title');tip.textContent=(n.note||'')+(n.file?`\n${n.file}`:'');g.append(tip);
+      if(n.file)g.addEventListener('click',()=>goFile(n.file));
+      svg.append(g)});
+    labels.forEach(([lx,ly,txt,hot])=>{const w=ctx2.measureText(txt).width+12;svg.append(SVG('rect',{x:lx-w/2,y:ly-9,width:w,height:18,rx:5,fill:cssv('--panel'),stroke:cssv('--line')}));const t=SVG('text',{x:lx,y:ly+4,'text-anchor':'middle','font-size':11,fill:cssv(hot?'--mod':'--muted'),'font-family':cssv('--mono')});t.textContent=txt;svg.append(t)});
+    s.append($('div',{class:'legend'},[['added','--add'],['changed','--mod'],['removed','--del'],['unchanged','--line']].map(([k,c])=>$('span',{},$('i',{style:`background:var(${c})`}),k)),$('span',{},'— bold amber arrow = new or changed interaction')));
+    s.append($('div',{class:'flowbox'},svg));
+    if(flow.caption)s.append($('p',{class:'lede',style:'margin-top:8px'},flow.caption));
+  }
+}
+
+/* ---------- verification ---------- */
+{
+  const s=section('verify','How to verify it','Run these yourself. The AI\'s result is shown on each step; tick the box when you have confirmed it.',V.length);
+  if(!V.length)s.append($('div',{class:'card empty'},'No verification steps were provided. Ask the AI how to prove this change works.'));
+  else{
+    const key='cr-'+DATA.id;let done={};try{done=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
+    const pbar=$('div',{class:'bar'}),ptxt=$('span',{});
+    const upd=()=>{const n=V.filter((v,i)=>done[v.id||i]).length;pbar.innerHTML='';pbar.append($('i',{style:`width:${n/V.length*100}%;background:var(--add)`}));ptxt.textContent=`You verified ${n} of ${V.length}`};
+    s.append($('div',{class:'progress'},ptxt,pbar));
+    const labels={passed:'AI ran it: passed',failed:'AI ran it: FAILED',not_run:'not run by AI',claimed:'claimed, no evidence'};
+    V.forEach((v,i)=>{const id=v.id||i;
+      const cb=$('input',{type:'checkbox','aria-label':'Mark verified'});cb.checked=!!done[id];
+      const card=$('div',{class:'vcard'+(cb.checked?' done':'')});
+      cb.addEventListener('change',()=>{done[id]=cb.checked;try{localStorage.setItem(key,JSON.stringify(done))}catch(e){};card.classList.toggle('done',cb.checked);upd()});
+      const body=$('div',{},$('div',{class:'vhead'},$('strong',{},v.title||'Check'),$('span',{class:'badge b-cat'},v.kind||'manual'),$('span',{class:'badge b-'+v.status},labels[v.status]||v.status)));
+      if(v.why)body.append($('div',{style:'color:var(--muted);font-size:13px;margin-top:2px'},v.why));
+      if(v.command){const pre=$('pre',{},v.command);const b=$('button',{onclick:()=>{navigator.clipboard&&navigator.clipboard.writeText(v.command);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)}},'Copy');body.append($('div',{class:'cmd'},pre,b))}
+      if((v.steps||[]).length)body.append($('ol',{},v.steps.map(x=>$('li',{},x))));
+      if(v.expected)body.append($('div',{class:'exp'},$('b',{},'Expected: '),v.expected));
+      if(v.evidence)body.append($('details',{class:'ev'},$('summary',{},'Output the AI saw'),$('pre',{},v.evidence)));
+      card.append(cb,body);s.append(card)});
+    upd();
+  }
+}
+
+/* ---------- diffs ---------- */
+{
+  const s=section('diff','Every change, line by line','Each file with the AI\'s reason for changing it. Yellow rows are the AI\'s notes on specific lines; orange rows are automated flags.',F.totals.files);
+  const tb=$('div',{class:'toolbar'},$('button',{class:'btn',onclick:()=>document.querySelectorAll('details.file').forEach(d=>{d.open=true;d.dispatchEvent(new Event('toggle'))})},'Expand all'),$('button',{class:'btn',onclick:()=>document.querySelectorAll('details.file').forEach(d=>d.open=false)},'Collapse all'));
+  s.append(tb);
+  F.files.forEach(f=>{
+    const nf=nfiles[f.path]||(f.old_path&&nfiles[f.old_path]);
+    const risk=nf&&nf.risk;
+    const d=$('details',{class:'file',id:fileId(f.path)});
+    d.append($('summary',{},$('span',{class:'chev'},'▶'),$('span',{class:'path'},f.old_path&&f.status==='renamed'?f.old_path+' → '+f.path:f.path),
+      $('span',{class:'badge b-'+f.status},f.status),risk?$('span',{class:'badge b-'+risk},risk+' risk'):null,!nf?$('span',{class:'badge b-medium'},'unexplained'):null,
+      $('span',{class:'grow'}),$('span',{class:'tnum'},$('span',{class:'a'},'+'+f.additions),' ',$('span',{class:'d'},'−'+f.deletions))));
+    let built=false;
+    d.addEventListener('toggle',()=>{if(!d.open||built)return;built=true;
+      const body=$('div',{class:'fbody'});
+      body.append(nf&&nf.why?$('div',{class:'why'},$('b',{},'Why the AI changed this'),nf.why):$('div',{class:'why missing'},$('b',{},'No explanation'),'The AI changed this file but did not say why. Ask before accepting it.'));
+      const meta=[];if(f.category)meta.push($('span',{class:'badge b-cat'},f.category));if(f.language)meta.push($('span',{class:'badge b-cat'},f.language));
+      f.sensitive.forEach(x=>meta.push($('span',{class:'badge b-high'},x)));f.functions.forEach(x=>meta.push($('span',{class:'chip mono',title:'Code region touched'},x.length>50?x.slice(0,48)+'…':x)));
+      if(meta.length)body.append($('div',{class:'fmeta'},meta));
+      const notesNew={},notesOld={};((nf&&nf.notes)||[]).forEach(n=>{(n.side==='old'?notesOld:notesNew)[n.line]=((n.side==='old'?notesOld:notesNew)[n.line]||[]).concat(n.text)});
+      const flags={};f.findings.forEach(x=>(flags[x.line]=flags[x.line]||[]).push(x.label));
+      if(f.collapsed)body.append($('div',{class:'findings empty'},f.collapsed));
+      else if(f.binary)body.append($('div',{class:'findings empty'},'Binary file: no text diff.'));
+      else if(!f.hunks.length)body.append($('div',{class:'findings empty'},'No content changes (rename or mode change only).'));
+      else{const t=$('table',{class:'diff'});
+        f.hunks.forEach(h=>{t.append($('tr',{class:'hunk'},$('td',{colspan:4},`@@ line ${h.new_start}${h.header?'  ·  '+h.header:''}`)));
+          h.lines.forEach(([k,o,n,txt])=>{t.append($('tr',{class:k==='+'?'add':k==='-'?'del':''},$('td',{class:'ln'},o??''),$('td',{class:'ln'},n??''),$('td',{class:'sg'},k===' '?'':k),$('td',{},txt)));
+            if(k==='+'&&flags[n])t.append($('tr',{class:'flag'},$('td',{colspan:4},'⚑ '+flags[n].join(' · '))));
+            const ns=(k!=='-'&&notesNew[n])||(k==='-'&&notesOld[o]);if(ns){t.append($('tr',{class:'note'},$('td',{colspan:4},'💬 '+ns.join(' — '))));if(k!=='-')delete notesNew[n];else delete notesOld[o]}})});
+        body.append($('div',{style:'overflow:auto'},t));
+        const left=Object.entries(notesNew).concat(Object.entries(notesOld));if(left.length)body.append($('div',{class:'findings'},left.map(([l,ts])=>$('div',{},`💬 line ${l}: ${ts.join(' — ')}`))));
+        if(f.truncated)body.append($('div',{class:'findings empty'},`${f.truncated} more diff lines hidden. Run git diff on this file to see everything.`));}
+      d.append(body)});
+    s.append(d)});
+}
+
+/* ---------- risks ---------- */
+{
+  const s=section('risk','Risks, gaps & rollback','What could go wrong, what the AI did not check, and how to undo everything.');
+  const two=$('div',{class:'two'});
+  const risks=N.risks||[];
+  two.append($('div',{class:'card'},$('h3',{},'Risks the AI identified'),risks.length?$('ul',{class:'list'},risks.map(r=>$('li',{},$('span',{class:'badge b-'+(r.level||'low')},r.level||'?'),$('div',{},r.text,r.mitigation?$('div',{style:'color:var(--muted);font-size:12.5px'},'Mitigation: '+r.mitigation):null)))):$('div',{class:'empty'},'None listed.')));
+  const nv=N.not_verified||[],as=N.assumptions||[];
+  two.append($('div',{class:'card'},$('h3',{},'Not verified / assumptions'),(nv.length||as.length)?$('ul',{class:'list'},nv.map(x=>$('li',{},$('span',{class:'badge b-medium'},'unverified'),$('div',{},x))),as.map(x=>$('li',{},$('span',{class:'badge b-cat'},'assumed'),$('div',{},x)))):$('div',{class:'empty'},'None listed. Be suspicious if a big change claims zero assumptions.')));
+  s.append(two);
+  const rb=T.rollback||[];
+  s.append($('div',{class:'card rb',style:'margin-top:12px'},$('h3',{style:'margin:0;font-size:14px'},'Undo these changes'),$('div',{style:'color:var(--muted);font-size:12.5px'},'Restores the files to the base shown at the top. Review before running.'),rb.length?$('pre',{},rb.join('\n')):$('div',{class:'empty'},'Nothing to roll back.')));
+}
+
+main.append($('footer',{},'Generated by change-report · facts from git, explanations from the AI agent. Facts are computed; explanations are claims to check.'));
+
+/* ---------- nav ---------- */
+nav.append($('div',{class:'brand'},'Change report'));
+sections.forEach(x=>nav.append($('a',{href:'#'+x.id},x.title,x.count?$('span',{class:'n'},x.count):null)));
+const links=[...nav.querySelectorAll('a')];
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){links.forEach(l=>l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id))}}),{rootMargin:'-20% 0px -70% 0px'});
+sections.forEach(x=>io.observe(document.getElementById(x.id)));
+document.title=(N.title||'Change report')+' · change-report';
+})();
+</script>
+</body>
+</html>
