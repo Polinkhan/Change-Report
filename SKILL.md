@@ -1,61 +1,82 @@
 ---
 name: change-report
-description: After finishing a code change, print a short report in the chat showing where the code changed (files and line numbers), a simple ASCII flow of how the changed parts connect, and numbered steps to verify the change works. Use it at the end of any bug fix, feature or refactor, and whenever the user asks "what did you change", "where did the code change", "how do I verify/test this", "show me the changes" or "change report".
+description: After finishing a code change, generate a modern one-page HTML report showing where the code changed (files and line numbers), a visual flow of how the changed parts connect, and steps to verify the change works, then open it and give a 3-line summary in chat. Use it at the end of any bug fix, feature or refactor, and whenever the user asks "what did you change", "where did the code change", "how do I verify/test this", "show me the changes" or "change report".
 ---
 
 # change-report
 
-When you finish changing code, end your reply with a short report so the user can see **where** the code changed and **how to verify** it, without reading the whole diff. Keep it to about one screen, and put it in the chat. Don't create files.
+When you finish changing code, give the user a one-page HTML report that shows **where** the code changed and **how to verify** it. `template.html`, next to this file, is the finished page. You only fill in its data.
 
 ## 1. Get the facts from git, not from memory
 
 ```bash
 git status --short          # every changed, added, deleted and untracked file
-git diff --stat HEAD        # size of each change
+git diff --stat HEAD        # +/- counts per file
 git diff -U0 HEAD           # the @@ -a,b +c,d @@ headers give the changed line numbers
 ```
 
-For new untracked files, list them with their line count. Every file that git shows must appear in the report. If one changed that you didn't mean to change, fix it or say so. If the user had uncommitted changes before you started, list only your own.
-Not a git repo? Then list the files you edited from your own record of the session, and say that git wasn't available to confirm the list.
+Every file git shows must be in the report. For untracked new files, use their line count. If a file changed that you didn't mean to change, fix it or mention it. If the user had uncommitted changes before you started, include only your own.
+If the folder isn't a git repo, use your own record of the files you edited, and say that git wasn't available to confirm the list.
 
-## 2. Print the report in this format
+## 2. Write the report
 
-````markdown
-## Change report
+1. Copy the template to `.change-report/report.html` at the repo root:
+   ```bash
+   mkdir -p .change-report && cp "<this skill's folder>/template.html" .change-report/report.html
+   ```
+   Then add `.change-report/` to `.git/info/exclude` (if it isn't there already) so the report is never committed.
+2. In the copy, replace **only** the JSON inside `<script id="report" type="application/json">`. Don't touch the HTML, CSS or JS. Keep it valid JSON and escape `"` inside strings.
 
-**What changed:** <one sentence, what is different now>
-**Why:** <one sentence, the root cause or the reason>
-
-### Where the code changed
-| File | Lines | What & why |
-|---|---|---|
-| `src/api/checkout.js` | 4–7 | Return 400 when the cart is empty, before any pricing runs |
-| `src/cart/total.js` | 2, 6 | Guard against an empty list; round to cents |
-| `tests/total.test.js` (new) | 1–12 | Tests for the empty cart and rounding |
-
-### Flow
+```json
+{
+  "title": "Fix NaN total when checking out an empty cart",
+  "what": "One sentence: what is different now.",
+  "why": "One sentence: the root cause or the reason.",
+  "agent": "Claude Code",
+  "branch": "main",
+  "date": "2026-12-14",
+  "files": [
+    {"path": "src/api/checkout.js", "status": "modified", "lines": "4–7", "add": 5, "del": 1,
+     "note": "Return 400 when the cart is empty, before any pricing runs"}
+  ],
+  "flow": {
+    "nodes": [
+      {"id": "ui",  "label": "Cart page",  "sub": "browser"},
+      {"id": "api", "label": "checkout()", "sub": "api/checkout.js", "state": "changed"},
+      {"id": "err", "label": "400 Cart is empty", "sub": "response", "state": "new"}
+    ],
+    "edges": [
+      {"from": "ui",  "to": "api", "label": "POST /checkout"},
+      {"from": "api", "to": "err", "label": "empty cart", "state": "new"}
+    ]
+  },
+  "verify": [
+    {"status": "pass", "title": "Unit tests", "cmd": "npm test -- total", "expect": "5 passed", "result": "5 passed, 0 failed"},
+    {"status": "todo", "title": "Check in the browser", "steps": ["Empty the cart", "Click Checkout"],
+     "expect": "Inline message instead of an error page"}
+  ],
+  "watch": ["Rounding to cents changes totals for every caller of calculateTotal()."]
+}
 ```
-[Cart page] --POST /checkout--> [checkout()]* --calls--> [calculateTotal()]* --> (orders DB)
-                                      |
-                                      +--empty cart--> 400 "Your cart is empty"   (new)
 
-* = changed   (new) = new path   [ ] = code   ( ) = data/external
-```
+### What goes in each field
 
-### How to verify
-1. ✅ `npm test -- total`: expect 5 passed. *Ran it: 5 passed.*
-2. ⬜ `curl -X POST localhost:3000/checkout -d '{"items":[]}'`: expect `400 {"error":"Your cart is empty"}`
-3. ⬜ In the browser: empty the cart, click Checkout, and expect an inline message instead of an error page.
+- **files**: one entry per changed file.
+  - `status` is `modified`, `added`, `deleted` or `renamed`.
+  - `lines` are new-file line numbers from the `+c,d` part of the hunk headers, written as ranges and commas (`4–7, 12`).
+  - `add` and `del` come from `--stat`.
+  - `note` is one line on *what and why*, not a restatement of the diff.
+- **flow**: the real call path through the changed code, which you get by reading the code, not guessing.
+  - Include one or two unchanged neighbours (the caller, the UI, the database) so the user can see what the change affects.
+  - Node `state` is `changed`, `new` or left out for unchanged. Edge `state: "new"` marks a new path.
+  - `sub` is a short file path or a kind ("database", "browser"). Aim for 3–8 nodes.
+  - Leave out `flow` only for docs or config-only changes.
+- **verify**: 1–5 checks that would *fail if the fix were wrong*. Use the narrowest test command, a curl or CLI call that reproduces the original problem, or click-by-click `steps` for UI. Every check needs an `expect`.
+  - `pass` = you ran it in this session and it passed. Put the short real output in `result`.
+  - `fail` = you ran it and it failed. Put the output in `result`, and never hide a failure.
+  - `todo` = not run, for the user to do. Never write `pass` for something you didn't run.
+- **watch**: real risks, side effects, or things you didn't check. Use `[]` if there are none.
 
-**Watch out:** <risks, side effects, or what you didn't check. Omit this line if there is nothing real to say.>
-````
+## 3. Open it and summarise
 
-## Rules
-
-- **Lines** are new-file line numbers taken from the `+c,d` part of the diff hunk headers. Use ranges (`4–7`) and commas, and write `deleted` for a removed file.
-- **Flow**: show the real call path through the changed code. Include one or two unchanged neighbours (the caller, the database, the UI) so the user can see what the change affects. Read the code to get the path; don't guess. Use plain ASCII boxes and arrows, keep lines under about 90 characters, and mark changed parts with `*`. For a one-file change a single line is fine. Skip the flow only when there is truly nothing to connect, such as a docs or config-only change.
-- **Verify**: give 1–5 steps that would *fail if the fix were wrong*. Use real commands for this project: the narrowest test command, a curl or CLI call that reproduces the original problem, or click-by-click UI steps. Put the expected result on every step.
-  - ✅ = you ran it in this session and saw it pass. Add the short result.
-  - ❌ = you ran it and it failed. Add the short result. Never hide a failure.
-  - ⬜ = not run (for the user to do). Never mark ✅ for something you didn't run.
-- Keep it short: no preamble, no repeating the diff, and one line per file.
+Open the report (`xdg-open`, `open` or `start`, depending on the OS). If you can't open it, print the full `file://` path. Then reply in chat with no more than 3 lines: what changed, how many checks passed and how many the user still needs to run, and the report path.
