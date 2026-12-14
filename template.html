@@ -4,10 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Change report</title>
-<!--
-  change-report template. The agent copies this file and replaces ONLY the JSON
-  inside <script id="report" type="application/json">. Everything else stays as is.
--->
 <script id="report" type="application/json">
 {
   "title": "Fix NaN total when checking out an empty cart",
@@ -17,9 +13,10 @@
   "branch": "main",
   "date": "2026-12-14",
   "files": [
-    {"path": "src/api/checkout.js", "status": "modified", "lines": "4–7", "add": 5, "del": 1, "note": "Return 400 when the cart is empty, before any pricing runs"},
-    {"path": "src/cart/total.js", "status": "modified", "lines": "2, 6", "add": 2, "del": 1, "note": "Guard against an empty list; round to cents"},
-    {"path": "tests/total.test.js", "status": "added", "lines": "1–12", "add": 12, "del": 0, "note": "Tests for the empty cart and rounding"}
+    {"path": "src/api/checkout.js", "status": "modified", "lines": "4–8", "add": 5, "del": 1, "note": "Return 400 when the cart is empty, before any pricing runs",
+     "diff": "@@ -1,6 +1,10 @@\n import { calculateTotal } from '../cart/total.js';\n \n export function checkout(req) {\n-  const total = calculateTotal(req.body.items, req.body.discount);\n+  const items = req.body?.items ?? [];\n+  if (items.length === 0) {\n+    return { status: 400, body: { error: 'Your cart is empty' } };\n+  }\n+  const total = calculateTotal(items, req.body.discount);\n   return { status: 200, body: { total } };\n }"},
+    {"path": "src/cart/total.js", "status": "modified", "lines": "2, 6", "add": 2, "del": 1, "note": "Guard against an empty list; round to cents",
+     "diff": "@@ -1,6 +1,7 @@\n export function calculateTotal(items, discount = 0) {\n+  if (!items || items.length === 0) return 0;\n   const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);\n   const avgPrice = subtotal / items.length;\n   if (avgPrice > 100) discount += 5;\n-  return subtotal * (1 - discount / 100);\n+  return Math.round(subtotal * (1 - discount / 100) * 100) / 100;\n }"}
   ],
   "flow": {
     "nodes": [
@@ -38,8 +35,12 @@
   },
   "verify": [
     {"status": "pass", "title": "Unit tests", "cmd": "npm test -- total", "expect": "5 passed", "result": "5 passed, 0 failed"},
-    {"status": "todo", "title": "Reproduce the bug is gone", "cmd": "curl -X POST localhost:3000/checkout -d '{\"items\":[]}'", "expect": "400 {\"error\":\"Your cart is empty\"}"},
-    {"status": "todo", "title": "Check in the browser", "steps": ["Empty the cart", "Click Checkout"], "expect": "Inline message instead of an error page"}
+    {"status": "todo", "title": "Reproduce the bug is gone", "cmd": "curl -X POST localhost:3000/checkout -d '{\"items\":[]}'", "expect": "400 {\"error\":\"Your cart is empty\"}"}
+  ],
+  "gui": [
+    {"status": "todo", "platform": "web", "title": "Empty cart shows a friendly message", "url": "http://localhost:3000/cart",
+     "steps": ["Open the cart page with no items in it", "Click Checkout"], "expect": "An inline 'Your cart is empty' message. No error page and no NaN anywhere."},
+    {"status": "todo", "platform": "mobile", "title": "Normal checkout still works", "steps": ["Add 2 items to the cart", "Tap Checkout", "Look at the total on the confirmation screen"], "expect": "The total is rounded to cents, e.g. 30.02"}
   ],
   "watch": ["Rounding to cents changes totals for every caller of calculateTotal()."]
 }
@@ -49,6 +50,7 @@
   --bg:#f6f7fb;--card:#ffffffcc;--card-solid:#fff;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--soft:#f1f5f9;
   --brand:#6366f1;--brand2:#06b6d4;--ok:#10b981;--ok-bg:#ecfdf5;--bad:#ef4444;--bad-bg:#fef2f2;
   --warn:#f59e0b;--warn-bg:#fffbeb;--new:#8b5cf6;--new-bg:#f5f3ff;
+  --d-add:#e6f7ee;--d-add-hi:#b5ebcd;--d-del:#fdecec;--d-del-hi:#f8c4c4;--d-gutter:#f8fafc;--d-hunk:#eef2ff;
   --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
   --sans:Inter,ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --shadow:0 1px 2px rgb(15 23 42/.04),0 8px 24px -12px rgb(15 23 42/.12);
@@ -56,13 +58,14 @@
 @media (prefers-color-scheme:dark){:root{
   --bg:#0b0d14;--card:#141824cc;--card-solid:#141824;--ink:#e6e9f2;--muted:#8b93a7;--line:#242a3a;--soft:#1b2030;
   --ok-bg:#0f2a22;--bad-bg:#2e1517;--warn-bg:#2c2212;--new-bg:#211a3a;
+  --d-add:#12291f;--d-add-hi:#1d5a3c;--d-del:#2f1618;--d-del-hi:#6b2628;--d-gutter:#11141d;--d-hunk:#1a1f36;
   --shadow:0 1px 2px rgb(0 0 0/.3),0 12px 32px -16px rgb(0 0 0/.6);
 }}
 *{box-sizing:border-box}
 body{margin:0;font:14.5px/1.6 var(--sans);color:var(--ink);background:var(--bg);
   background-image:radial-gradient(900px 420px at 10% -10%,rgb(99 102 241/.16),transparent 60%),radial-gradient(700px 380px at 100% 0%,rgb(6 182 212/.12),transparent 60%);
   background-attachment:fixed;-webkit-font-smoothing:antialiased}
-.page{max-width:1080px;margin:0 auto;padding:40px 24px 64px}
+.page{max-width:1240px;margin:0 auto;padding:40px 24px 64px}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--brand)}
 .eyebrow i{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,var(--brand),var(--brand2));box-shadow:0 0 0 4px rgb(99 102 241/.15)}
 h1{font-size:clamp(24px,3.4vw,34px);line-height:1.15;letter-spacing:-.02em;margin:10px 0 12px;font-weight:750}
@@ -75,7 +78,7 @@ h1{font-size:clamp(24px,3.4vw,34px);line-height:1.15;letter-spacing:-.02em;margi
 .summary .row{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:6px 0}
 .summary .k{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding-top:3px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:14px}
-.stat{padding:14px 14px;border-radius:14px;background:var(--soft)}
+.stat{padding:14px;border-radius:14px;background:var(--soft)}
 .stat b{display:block;font-size:26px;line-height:1.1;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .stat span{font-size:12px;color:var(--muted)}
 .stat.g b{color:var(--ok)}.stat.r b{color:var(--bad)}
@@ -83,16 +86,34 @@ h1{font-size:clamp(24px,3.4vw,34px);line-height:1.15;letter-spacing:-.02em;margi
 .meter .bar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;display:flex}
 .meter .bar i{height:100%}
 .meter .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
-section{margin-top:34px}
-.sh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+section{margin-top:36px}
+.sh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 h2{font-size:18px;margin:0;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
 h2 .num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;font-size:13px;color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand2))}
+.sub-h{display:flex;align-items:center;gap:10px;margin:24px 0 10px;font-size:15px;font-weight:700}
+.sub-h::after{content:"";flex:1;height:1px;background:var(--line)}
 .hint{font-size:12.5px;color:var(--muted)}
-/* files */
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 12px;border-radius:9px;font:600 12.5px var(--sans);cursor:pointer}
+.btn:hover{background:var(--soft)}
+/* tabs */
+.tabwrap{margin-top:30px}
+.tabs{position:sticky;top:12px;z-index:5;display:flex;gap:6px;padding:6px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);backdrop-filter:blur(14px);overflow-x:auto}
+.tab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;background:transparent;color:var(--muted);padding:10px 16px;border-radius:11px;font:600 14px var(--sans);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+.tab:hover{color:var(--ink);background:var(--soft)}
+.tab.on{color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand2));box-shadow:0 6px 16px -8px rgb(99 102 241/.7)}
+.tab .cnt{font:700 11.5px var(--sans);padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--muted)}
+.tab.on .cnt{background:rgb(255 255 255/.25);color:#fff}
+.pane{padding-top:16px;animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.pane>.sh{justify-content:flex-end}
+.empty{padding:20px;color:var(--muted);text-align:center}
+/* files + diff */
 .files{overflow:hidden}
-.file{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 18px;border-top:1px solid var(--line)}
-.file:first-child{border-top:0}
+.fwrap{border-top:1px solid var(--line)}.fwrap:first-child{border-top:0}
+.file{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 18px;cursor:pointer;user-select:none}
 .file:hover{background:var(--soft)}
+.chev{width:18px;color:var(--muted);transition:transform .18s;font-size:12px;text-align:center}
+.fwrap.open .chev{transform:rotate(90deg)}
 .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:700 13px var(--mono)}
 .ic.modified{background:var(--warn-bg);color:var(--warn)}.ic.added{background:var(--ok-bg);color:var(--ok)}
 .ic.deleted{background:var(--bad-bg);color:var(--bad)}.ic.renamed{background:var(--new-bg);color:var(--new)}
@@ -104,9 +125,25 @@ h2 .num{display:inline-grid;place-items:center;width:26px;height:26px;border-rad
 .delta .n .a{color:var(--ok)}.delta .n .d{color:var(--bad)}
 .blocks{display:flex;gap:2px}.blocks i{width:8px;height:8px;border-radius:2px;background:var(--line)}
 .blocks i.a{background:var(--ok)}.blocks i.d{background:var(--bad)}
+.diffbox{display:none;border-top:1px solid var(--line);overflow:auto;max-height:640px;background:var(--card-solid)}
+.fwrap.open .diffbox{display:block}
+.dhead{display:grid;grid-template-columns:1fr 1fr;position:sticky;top:0;z-index:1;background:var(--soft);border-bottom:1px solid var(--line);font:600 11.5px var(--sans);color:var(--muted);letter-spacing:.04em;text-transform:uppercase;min-width:760px}
+.dhead div{padding:6px 14px}.dhead div+div{border-left:1px solid var(--line)}
+table.sbs{width:100%;min-width:760px;border-collapse:collapse;table-layout:fixed;font:12.5px/1.55 var(--mono);tab-size:4}
+table.sbs col.ln{width:50px}
+table.sbs td{padding:0 10px;vertical-align:top;white-space:pre-wrap;word-break:break-all}
+table.sbs td.ln{text-align:right;color:var(--muted);background:var(--d-gutter);user-select:none;font-size:11.5px;opacity:.85;padding:0 8px}
+table.sbs td.r-ln{border-left:1px solid var(--line)}
+table.sbs td.del{background:var(--d-del)}table.sbs td.add{background:var(--d-add)}
+table.sbs td.ln.del{background:var(--d-del-hi);opacity:1}table.sbs td.ln.add{background:var(--d-add-hi);opacity:1}
+table.sbs td.empty{background:repeating-linear-gradient(-45deg,transparent 0 5px,var(--soft) 5px 10px)}
+table.sbs mark{border-radius:3px;color:inherit;padding:0 1px}
+table.sbs td.del mark{background:var(--d-del-hi)}table.sbs td.add mark{background:var(--d-add-hi)}
+table.sbs tr.hunk td{background:var(--d-hunk);color:var(--brand);font-size:11.5px;padding:3px 12px}
+.dnote{padding:12px 18px;color:var(--muted);font-size:13px}
 /* flow */
-.flow{padding:18px;overflow:auto}
-.flow svg{display:block;margin:0 auto;width:100%;height:auto;min-width:560px}
+.flow{padding:24px;overflow:auto}
+.flow svg{display:block;margin:0 auto;max-width:none}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend i{width:12px;height:12px;border-radius:4px;border:2px solid}
@@ -117,17 +154,26 @@ h2 .num{display:inline-grid;place-items:center;width:26px;height:26px;border-rad
 .badge.pass{background:var(--ok-bg);color:var(--ok)}.badge.fail{background:var(--bad-bg);color:var(--bad)}
 .badge.todo{background:var(--soft);color:var(--muted);border:2px dashed var(--line)}
 .v h3{margin:3px 0 0;font-size:15px}
+.tags{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .tag{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:99px;white-space:nowrap}
 .tag.pass{background:var(--ok-bg);color:var(--ok)}.tag.fail{background:var(--bad-bg);color:var(--bad)}.tag.todo{background:var(--soft);color:var(--muted)}
+.tag.plat{background:rgb(99 102 241/.12);color:var(--brand)}
 .cmd{margin-top:10px;display:flex;align-items:stretch;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--soft)}
 .cmd code{flex:1;padding:9px 12px;font:12.5px var(--mono);white-space:pre-wrap;word-break:break-all}
 .cmd code::before{content:"$ ";color:var(--muted)}
 .cmd button{border:0;border-left:1px solid var(--line);background:transparent;color:var(--ink);padding:0 14px;font:600 12px var(--sans);cursor:pointer}
 .cmd button:hover{background:var(--line)}
-.v ol{margin:8px 0 0;padding-left:20px}
-.kv{margin-top:8px;font-size:13.5px}.kv b{font-weight:600;color:var(--muted);margin-right:6px}
+.kv{margin-top:10px;font-size:13.5px;padding:9px 12px;border-radius:10px;background:var(--soft)}
+.kv b{font-weight:700;color:var(--muted);margin-right:6px;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase}
 .res{margin-top:6px;font:12.5px var(--mono);padding:8px 12px;border-radius:10px}
 .res.pass{background:var(--ok-bg);color:var(--ok)}.res.fail{background:var(--bad-bg);color:var(--bad)}
+.url{display:inline-flex;margin-top:8px;font:12.5px var(--mono);color:var(--brand);text-decoration:none;padding:4px 10px;border-radius:8px;background:rgb(99 102 241/.1)}
+.url:hover{text-decoration:underline}
+.steps{list-style:none;margin:12px 0 0;padding:0;counter-reset:s}
+.steps li{position:relative;padding:2px 0 14px 40px;counter-increment:s}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 12px var(--sans);color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand2))}
+.steps li::after{content:"";position:absolute;left:12px;top:28px;bottom:0;width:2px;background:var(--line)}
+.steps li:last-child{padding-bottom:0}.steps li:last-child::after{display:none}
 /* watch */
 .watch{padding:16px 20px;border-left:4px solid var(--warn);background:linear-gradient(90deg,var(--warn-bg),var(--card) 60%)}
 .watch ul{margin:6px 0 0;padding-left:18px}
@@ -137,23 +183,30 @@ footer{margin-top:40px;text-align:center;font-size:12px;color:var(--muted)}
 <body>
 <div class="page" id="app"></div>
 <script>
+window.addEventListener('error',e=>{const a=document.getElementById('app')||document.body;a.innerHTML='';const p=document.createElement('pre');p.style.cssText='white-space:pre-wrap;padding:20px;border-radius:12px;background:#fef2f2;color:#b91c1c;font:13px ui-monospace,monospace';p.textContent='The change report could not be drawn:\n'+(e.message||e.error)+'\n\nCheck .change-report/data.json and run build.py again.';a.append(p)});
 (function(){
 const R=JSON.parse(document.getElementById('report').textContent);
 const app=document.getElementById('app');
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(x==='class')e.className=v;else if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else if(v!=null)e.setAttribute(x,v)}k.flat().forEach(c=>c!=null&&c!==false&&e.append(c.nodeType?c:String(c)));return e};
 const S=(t,a={})=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[x,v]of Object.entries(a))e.setAttribute(x,v);return e};
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const files=R.files||[],V=R.verify||[];
+const files=R.files||[],V=R.verify||[],G=R.gui||[],ALL=V.concat(G);
 const add=files.reduce((s,f)=>s+(+f.add||0),0),del=files.reduce((s,f)=>s+(+f.del||0),0);
-const cnt=s=>V.filter(v=>v.status===s).length;
+const cnt=s=>ALL.filter(v=>(v.status||'todo')===s).length;
 let n=0;const sec=(title,hint)=>{const s=h('section',{},h('div',{class:'sh'},h('h2',{},h('span',{class:'num'},++n),title),hint?h('span',{class:'hint'},hint):null));app.append(s);return s};
+let tabsEl,panesEl;const TABS=[];
+const tab=(id,title,count)=>{if(!tabsEl){tabsEl=h('div',{class:'tabs',role:'tablist'});panesEl=h('div');app.append(h('div',{class:'tabwrap'},tabsEl,panesEl))}
+  const p=h('div',{class:'pane',id:'tab-'+id,role:'tabpanel',hidden:''},h('div',{class:'sh'}));
+  const b=h('button',{class:'tab',role:'tab',onclick:()=>show(id)},title,count!=null?h('span',{class:'cnt'},count):null);
+  TABS.push({id,b,p});tabsEl.append(b);panesEl.append(p);return p};
+const show=id=>{TABS.forEach(t=>{const on=t.id===id;t.b.classList.toggle('on',on);t.b.setAttribute('aria-selected',on);t.p.hidden=!on});try{history.replaceState(null,'','#'+id)}catch(e){}};
 
 /* header */
 app.append(h('div',{class:'eyebrow'},h('i'),'Change report'),h('h1',{},R.title||'Change report'),
   h('div',{class:'meta'},R.agent&&h('span',{class:'pill'},'🤖 '+R.agent),R.branch&&h('span',{class:'pill'},'⎇ '+R.branch),R.date&&h('span',{class:'pill'},'📅 '+R.date)));
 
 /* hero */
-const tot=V.length||1;
+const tot=ALL.length||1;
 app.append(h('div',{class:'hero'},
   h('div',{class:'card summary'},h('div',{class:'row'},h('div',{class:'k'},'What'),h('div',{},R.what||'')),h('div',{class:'row'},h('div',{class:'k'},'Why'),h('div',{},R.why||''))),
   h('div',{class:'card stats'},
@@ -161,63 +214,110 @@ app.append(h('div',{class:'hero'},
     h('div',{class:'stat g'},h('b',{},'+'+add),h('span',{},'added')),
     h('div',{class:'stat r'},h('b',{},'−'+del),h('span',{},'removed')),
     h('div',{class:'meter'},h('div',{class:'bar'},h('i',{style:`width:${cnt('pass')/tot*100}%;background:var(--ok)`}),h('i',{style:`width:${cnt('fail')/tot*100}%;background:var(--bad)`})),
-      h('div',{class:'lbl'},h('span',{},`${cnt('pass')} of ${V.length} checks passed`),h('span',{},cnt('fail')?`${cnt('fail')} failed · `:'',`${cnt('todo')} for you`))))));
+      h('div',{class:'lbl'},h('span',{},`${cnt('pass')} of ${ALL.length} checks already passed`),h('span',{},cnt('fail')?`${cnt('fail')} failed · `:'',`${cnt('todo')} for you`))))));
+
+/* side-by-side diff, like VS Code */
+function parseDiff(text){
+  const rows=[];let o=0,nn=0,dels=[],adds=[],inHunk=false;
+  const flush=()=>{const m=Math.max(dels.length,adds.length);for(let i=0;i<m;i++)rows.push({t:'pair',l:dels[i]||null,r:adds[i]||null});dels=[];adds=[]};
+  for(const line of String(text||'').split('\n')){
+    const hm=line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)/);
+    if(hm){flush();o=+hm[1];nn=+hm[2];inHunk=true;rows.push({t:'hunk',text:hm[3]?'@@ line '+nn+' · '+hm[3]:'@@ line '+nn});continue}
+    if(!inHunk){if(/^Binary files/.test(line))rows.push({t:'hunk',text:'Binary file: no text diff.'});continue}
+    if(line.startsWith('-'))dels.push({no:o++,text:line.slice(1)});
+    else if(line.startsWith('+'))adds.push({no:nn++,text:line.slice(1)});
+    else if(line.startsWith('\\')){flush();if(/truncated/.test(line))rows.push({t:'hunk',text:line.slice(2)})}
+    else if(line.startsWith(' ')||line===''){flush();const tx=line.slice(1);rows.push({t:'ctx',l:{no:o++,text:tx},r:{no:nn++,text:tx}})}
+  }
+  flush();return rows;
+}
+function hi(text,other){
+  if(other==null)return [text];let p=0;while(p<text.length&&p<other.length&&text[p]===other[p])p++;
+  let s=0;while(s<text.length-p&&s<other.length-p&&text[text.length-1-s]===other[other.length-1-s])s++;
+  const mid=text.slice(p,text.length-s);if(!mid||mid.length===text.length)return [text];
+  return [text.slice(0,p),h('mark',{},mid),text.slice(text.length-s)];
+}
+function renderDiff(f){
+  const rows=parseDiff(f.diff);
+  if(!rows.length)return h('div',{class:'dnote'},'No diff available for this file.');
+  const frag=document.createDocumentFragment();
+  frag.append(h('div',{class:'dhead'},h('div',{},f.status==='added'?'Before · new file':'Before'),h('div',{},f.status==='deleted'?'After · deleted':'After')));
+  const t=h('table',{class:'sbs'},h('colgroup',{},h('col',{class:'ln'}),h('col'),h('col',{class:'ln'}),h('col')));
+  rows.forEach(r=>{
+    if(r.t==='hunk'){t.append(h('tr',{class:'hunk'},h('td',{colspan:4},r.text)));return}
+    const ctx=r.t==='ctx',L=r.l,Rr=r.r;
+    const lc=ctx?'':L?'del':'empty',rc=ctx?'':Rr?'add':'empty';
+    t.append(h('tr',{},
+      h('td',{class:'ln '+lc},L?L.no:''),h('td',{class:lc},L?(ctx?L.text:hi(L.text,Rr&&Rr.text)):''),
+      h('td',{class:'ln r-ln '+rc},Rr?Rr.no:''),h('td',{class:rc},Rr?(ctx?Rr.text:hi(Rr.text,L&&L.text)):'')));
+  });
+  frag.append(t);return frag;
+}
 
 /* files */
-{const s=sec('Where the code changed','Line numbers are in the new version of each file');
+{const s=tab('files','Where the code changed',files.length);
  const card=h('div',{class:'card files'});const max=Math.max(1,...files.map(f=>(+f.add||0)+(+f.del||0)));
  const L={modified:'M',added:'A',deleted:'D',renamed:'R'};
- files.forEach(f=>{const i=f.path.lastIndexOf('/');const a=+f.add||0,d=+f.del||0;const blocks=h('div',{class:'blocks'});
+ const toggle=(w,force)=>{const open=force===undefined?!w.classList.contains('open'):force;w.classList.toggle('open',open);if(open&&!w._built){w._built=true;w.querySelector('.diffbox').append(renderDiff(w._f))}};
+ const bt=h('button',{class:'btn',onclick:()=>{const all=[...card.querySelectorAll('.fwrap')];const open=!all.every(w=>w.classList.contains('open'));all.forEach(w=>toggle(w,open));bt.textContent=open?'Collapse all':'Expand all diffs'}},'Expand all diffs');
+ s.querySelector('.sh').append(h('div',{style:'display:flex;gap:12px;align-items:center'},h('span',{class:'hint'},'Click a file to see its changes side by side'),bt));
+ files.forEach(f=>{const p=String(f.path||''),i=p.lastIndexOf('/');const a=+f.add||0,d=+f.del||0;const blocks=h('div',{class:'blocks'});
    const na=Math.round(a/max*5),nd=Math.round(d/max*5);for(let k=0;k<5;k++)blocks.append(h('i',{class:k<na?'a':k<na+nd?'d':''}));
-   card.append(h('div',{class:'file'},h('div',{class:'ic '+(f.status||'modified')},L[f.status]||'M'),
-     h('div',{},h('div',{class:'path'},i>=0?h('span',{class:'dir'},f.path.slice(0,i+1)):null,f.path.slice(i+1),f.lines?h('span',{class:'lines'},'L '+f.lines):null),f.note?h('div',{class:'note'},f.note):null),
-     h('div',{class:'delta'},h('div',{class:'n'},h('span',{class:'a'},'+'+a),' ',h('span',{class:'d'},'−'+d)),blocks)))});
- s.append(card);}
+   const w=h('div',{class:'fwrap'});w._f=f;
+   w.append(h('div',{class:'file',onclick:()=>toggle(w)},h('div',{class:'chev'},'▶'),h('div',{class:'ic '+(f.status||'modified')},L[f.status]||'M'),
+     h('div',{},h('div',{class:'path'},i>=0?h('span',{class:'dir'},p.slice(0,i+1)):null,p.slice(i+1),f.lines?h('span',{class:'lines'},'L '+f.lines):null),f.note?h('div',{class:'note'},f.note):null),
+     h('div',{class:'delta'},h('div',{class:'n'},h('span',{class:'a'},'+'+a),' ',h('span',{class:'d'},'−'+d)),blocks)),h('div',{class:'diffbox'}));
+   card.append(w)});
+ s.append(card);
+ const first=card.querySelector('.fwrap');if(first)toggle(first,true);}
 
 /* flow */
 const F=R.flow||{};
-if((F.nodes||[]).length){const s=sec('How it connects');
+if((F.nodes||[]).length){const s=tab('flow','How it connects');
  s.querySelector('.sh').append(h('div',{class:'legend'},[['changed','--warn'],['new','--new'],['unchanged','--line']].map(([k,c])=>h('span',{},h('i',{style:`border-color:var(${c})`}),k))));
- const N=F.nodes.map(x=>({...x})),by={};N.forEach(x=>by[x.id]=x);const E=(F.edges||[]).filter(e=>by[e.from]&&by[e.to]&&e.from!==e.to);
+ const N=F.nodes.map(x=>({...x,label:String(x.label||x.id)})),by={};N.forEach(x=>by[x.id]=x);const E=(F.edges||[]).filter(e=>by[e.from]&&by[e.to]&&e.from!==e.to);
  const out={};N.forEach(x=>out[x.id]=[]);E.forEach(e=>out[e.from].push(e));const st={},back=new Set();
  const dfs=u=>{st[u]=1;out[u].forEach(e=>{if(st[e.to]===1)back.add(e);else if(!st[e.to])dfs(e.to)});st[u]=2};N.forEach(x=>st[x.id]||dfs(x.id));
  const ind={},lay={};N.forEach(x=>{ind[x.id]=0;lay[x.id]=0});E.forEach(e=>!back.has(e)&&ind[e.to]++);
  const q=N.filter(x=>!ind[x.id]).map(x=>x.id);while(q.length){const u=q.shift();out[u].forEach(e=>{if(back.has(e))return;lay[e.to]=Math.max(lay[e.to],lay[u]+1);if(!--ind[e.to])q.push(e.to)})}
- const cols=[];N.forEach(x=>(cols[lay[x.id]]=cols[lay[x.id]]||[]).push(x));
- const c=document.createElement('canvas').getContext('2d');c.font='600 13.5px '+css('--sans');
- const W=x=>Math.max(150,Math.min(260,c.measureText(x.label).width+44)),H=62,GX=96,GY=26,P=20;
- N.forEach(x=>x.w=W(x));let X=P;const rows=Math.max(...cols.map(k=>k.length));const TH=rows*(H+GY)-GY;
- cols.forEach(k=>{const cw=Math.max(...k.map(x=>x.w)),off=(TH-(k.length*(H+GY)-GY))/2;k.forEach((x,j)=>{x.x=X+(cw-x.w)/2;x.y=P+off+j*(H+GY)});X+=cw+GX});
- const SW=X-GX+P,SH=TH+P*2+(back.size?40:0);
- const svg=S('svg',{viewBox:`0 0 ${SW} ${SH}`,style:`max-width:${SW}px`});const defs=S('defs');
- [['m',css('--muted')],['mn',css('--new')]].forEach(([id,col])=>{const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto'});m.append(S('path',{d:'M0,1L9,5L0,9z',fill:col}));defs.append(m)});
- const g=S('linearGradient',{id:'gc',x1:0,y1:0,x2:1,y2:1});g.append(S('stop',{offset:0,'stop-color':css('--warn-bg')}),S('stop',{offset:1,'stop-color':css('--card-solid')}));defs.append(g);
- const g2=S('linearGradient',{id:'gn',x1:0,y1:0,x2:1,y2:1});g2.append(S('stop',{offset:0,'stop-color':css('--new-bg')}),S('stop',{offset:1,'stop-color':css('--card-solid')}));defs.append(g2);svg.append(defs);
- const labels=[];
+ const cols=[];N.forEach(x=>(cols[lay[x.id]]=cols[lay[x.id]]||[]).push(x));for(let i=0;i<cols.length;i++)cols[i]=cols[i]||[];
+ const mk=f=>{const c=document.createElement('canvas').getContext('2d');c.font=f;return c};
+ const cL=mk('650 16px '+css('--sans')),cS=mk('13px '+css('--mono')),cE=mk('600 13px '+css('--sans'));
+ const W=x=>Math.max(190,Math.min(340,Math.max(cL.measureText(x.label).width,cS.measureText(x.sub||'').width)+56)),H=80,GX=110,GY=36,P=28;
+ N.forEach(x=>x.w=W(x));let X=P;const rows=Math.max(1,...cols.map(k=>k.length));const TH=rows*(H+GY)-GY;
+ cols.forEach(k=>{if(!k.length)return;const cw=Math.max(...k.map(x=>x.w)),off=(TH-(k.length*(H+GY)-GY))/2;k.forEach((x,j)=>{x.x=X+(cw-x.w)/2;x.y=P+off+j*(H+GY)});X+=cw+GX});
+ const SW=X-GX+P,SH=TH+P*2+(back.size?56:0);
+ const svg=S('svg',{viewBox:`0 0 ${SW} ${SH}`,width:SW,height:SH});const defs=S('defs');
+ [['m',css('--muted')],['mn',css('--new')]].forEach(([id,col])=>{const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:8,markerHeight:8,orient:'auto'});m.append(S('path',{d:'M0,1L9,5L0,9z',fill:col}));defs.append(m)});
+ [['gc','--warn-bg'],['gn','--new-bg']].forEach(([id,v])=>{const g=S('linearGradient',{id,x1:0,y1:0,x2:1,y2:1});g.append(S('stop',{offset:0,'stop-color':css(v)}),S('stop',{offset:1,'stop-color':css('--card-solid')}));defs.append(g)});
+ svg.append(defs);const labels=[];
  E.forEach(e=>{const a=by[e.from],b=by[e.to],nw=e.state==='new';let d,lx,ly;
-   if(back.has(e)||a.x>=b.x){const y=Math.max(a.y,b.y)+H+30;d=`M${a.x+a.w/2},${a.y+H} C${a.x+a.w/2},${y} ${b.x+b.w/2},${y} ${b.x+b.w/2},${b.y+H+3}`;lx=(a.x+a.w/2+b.x+b.w/2)/2;ly=y-8}
+   if(back.has(e)||a.x>=b.x){const y=Math.max(a.y,b.y)+H+44;d=`M${a.x+a.w/2},${a.y+H} C${a.x+a.w/2},${y} ${b.x+b.w/2},${y} ${b.x+b.w/2},${b.y+H+3}`;lx=(a.x+a.w/2+b.x+b.w/2)/2;ly=y-10}
    else{const x1=a.x+a.w,y1=a.y+H/2,x2=b.x-3,y2=b.y+H/2,m=(x1+x2)/2;d=`M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`;lx=m;ly=(y1+y2)/2}
-   svg.append(S('path',{d,fill:'none',stroke:css(nw?'--new':'--muted'),'stroke-width':nw?2.2:1.5,'stroke-dasharray':nw?'6 5':'none',opacity:nw?1:.6,'marker-end':`url(#${nw?'mn':'m'})`}));
-   if(e.label)labels.push([lx,ly,e.label,nw])});
+   svg.append(S('path',{d,fill:'none',stroke:css(nw?'--new':'--muted'),'stroke-width':nw?2.6:1.8,'stroke-dasharray':nw?'7 6':'none',opacity:nw?1:.6,'marker-end':`url(#${nw?'mn':'m'})`}));
+   if(e.label)labels.push([lx,ly,String(e.label),nw])});
  N.forEach(x=>{const ch=x.state==='changed',nw=x.state==='new';const gr=S('g',{transform:`translate(${x.x},${x.y})`});
-   gr.append(S('rect',{width:x.w,height:H,rx:14,fill:ch?'url(#gc)':nw?'url(#gn)':css('--card-solid'),stroke:css(ch?'--warn':nw?'--new':'--line'),'stroke-width':ch||nw?2:1.2}));
-   const t=S('text',{x:16,y:x.sub?27:H/2+5,'font-size':13.5,'font-weight':650,fill:css('--ink'),'font-family':css('--sans')});t.textContent=x.label;gr.append(t);
-   if(x.sub){const t2=S('text',{x:16,y:46,'font-size':11.5,fill:css('--muted'),'font-family':css('--mono')});t2.textContent=x.sub;gr.append(t2)}
-   if(ch||nw){gr.append(S('circle',{cx:x.w-14,cy:14,r:4.5,fill:css(ch?'--warn':'--new')}))}
+   gr.append(S('rect',{width:x.w,height:H,rx:16,fill:ch?'url(#gc)':nw?'url(#gn)':css('--card-solid'),stroke:css(ch?'--warn':nw?'--new':'--line'),'stroke-width':ch||nw?2.2:1.4}));
+   const t=S('text',{x:20,y:x.sub?34:H/2+6,'font-size':16,'font-weight':650,fill:css('--ink'),'font-family':css('--sans')});t.textContent=x.label;gr.append(t);
+   if(x.sub){const t2=S('text',{x:20,y:57,'font-size':13,fill:css('--muted'),'font-family':css('--mono')});t2.textContent=x.sub;gr.append(t2)}
+   if(ch||nw)gr.append(S('circle',{cx:x.w-16,cy:16,r:5.5,fill:css(ch?'--warn':'--new')}));
    svg.append(gr)});
- labels.forEach(([x,y,t,nw])=>{const w=c.measureText(t).width*.82+16;svg.append(S('rect',{x:x-w/2,y:y-11,width:w,height:22,rx:11,fill:css('--card-solid'),stroke:css(nw?'--new':'--line')}));const tt=S('text',{x,y:y+4,'text-anchor':'middle','font-size':11.5,'font-weight':600,fill:css(nw?'--new':'--muted'),'font-family':css('--sans')});tt.textContent=t;svg.append(tt)});
+ labels.forEach(([x,y,t,nw])=>{const w=cE.measureText(t).width+22;svg.append(S('rect',{x:x-w/2,y:y-13,width:w,height:26,rx:13,fill:css('--card-solid'),stroke:css(nw?'--new':'--line')}));const tt=S('text',{x,y:y+5,'text-anchor':'middle','font-size':13,'font-weight':600,fill:css(nw?'--new':'--muted'),'font-family':css('--sans')});tt.textContent=t;svg.append(tt)});
  s.append(h('div',{class:'card flow'},svg));}
 
 /* verify */
-{const s=sec('How to verify','✓ ran and passed · ✗ ran and failed · ○ for you to run');const list=h('div',{class:'vlist'});
- const sym={pass:'✓',fail:'✗',todo:'○'},txt={pass:'Passed',fail:'Failed',todo:'To do'};
- V.forEach(v=>{const st=sym[v.status]?v.status:'todo';const body=h('div',{},h('h3',{},v.title||''));
-   if(v.cmd){const b=h('button',{onclick:()=>{navigator.clipboard&&navigator.clipboard.writeText(v.cmd);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)}},'Copy');body.append(h('div',{class:'cmd'},h('code',{},v.cmd),b))}
-   if((v.steps||[]).length)body.append(h('ol',{},v.steps.map(x=>h('li',{},x))));
-   if(v.expect)body.append(h('div',{class:'kv'},h('b',{},'Expect'),v.expect));
-   if(v.result)body.append(h('div',{class:'res '+st},v.result));
-   list.append(h('div',{class:'card v'},h('div',{class:'badge '+st},sym[st]),body,h('span',{class:'tag '+st},txt[st])))});
- s.append(list);}
+const sym={pass:'✓',fail:'✗',todo:'○'},txt={pass:'Passed',fail:'Failed',todo:'To do'};
+function check(v,gui){const st=sym[v.status]?v.status:'todo';const body=h('div',{},h('h3',{},v.title||''));
+  if(v.url)body.append(h('a',{class:'url',href:v.url,target:'_blank',rel:'noopener'},'↗ '+v.url));
+  if(v.cmd){const b=h('button',{onclick:()=>{navigator.clipboard&&navigator.clipboard.writeText(v.cmd);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)}},'Copy');body.append(h('div',{class:'cmd'},h('code',{},v.cmd),b))}
+  if((v.steps||[]).length)body.append(h('ol',{class:'steps'},v.steps.map(x=>h('li',{},x))));
+  if(v.expect)body.append(h('div',{class:'kv'},h('b',{},'Expect'),v.expect));
+  if(v.result)body.append(h('div',{class:'res '+st},v.result));
+  const plat=gui&&v.platform?h('span',{class:'tag plat'},v.platform==='mobile'?'📱 mobile':v.platform==='web'?'🌐 web':v.platform):null;
+  return h('div',{class:'card v'},h('div',{class:'badge '+st},sym[st]),body,h('div',{class:'tags'},h('span',{class:'tag '+st},txt[st]),plat))}
+if(G.length){const s=tab('gui','How to verify in GUI',G.length);s.querySelector('.sh').append(h('span',{class:'hint'},'Do these by hand in the web or mobile app'));s.append(h('div',{class:'vlist'},G.map(v=>check(v,true))))}
+if(TABS.length){const want=location.hash.slice(1);show(TABS.some(t=>t.id===want)?want:TABS[0].id)}
+if(V.length){const s=sec('How to verify','✓ already passed · ✗ failed · ○ for you to check');s.append(h('div',{class:'vlist'},V.map(v=>check(v,false))))}
 
 /* watch */
 if((R.watch||[]).length){const s=sec('Watch out');s.append(h('div',{class:'card watch'},h('ul',{},R.watch.map(x=>h('li',{},x)))))}
