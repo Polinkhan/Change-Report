@@ -3,8 +3,7 @@
 A tiny agent skill. After an AI agent changes your code, it generates a modern one-page HTML report and opens it:
 
 - **Where the code changed**: each file with its line numbers, a one-line reason and a VS Code-style side-by-side diff
-- **Flow**: a diagram of how the changed parts connect
-- **How to verify**: commands to run, plus **How to verify in GUI**, step-by-step checks in the web or mobile UI
+- **How to verify in GUI**: step-by-step checks to do by hand in the web or mobile app
 
 The skill never runs your tests or app. It only reads git and lists the checks for you to do.
 
