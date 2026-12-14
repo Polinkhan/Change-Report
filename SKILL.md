@@ -1,109 +1,61 @@
 ---
 name: change-report
-description: Builds a visual, interactive HTML report of the code changes an AI agent made. It shows where the codebase changed (a folder/file map and an annotated line-by-line diff), how the changed parts connect (a flow diagram), how to verify the fix (runnable checks with real output), and the risks and how to roll back. It also cross-checks the agent's explanation against git and flags any change that was not explained. Use it after finishing any non-trivial code change, bug fix, refactor or feature, and whenever the user asks "what did you change", "where did you change the code", "how do I verify/test this", "show me the diff", "prove it works", "review your changes", "visualize the changes", "change report" or "before I merge". Also use it at the START of a coding task when the user wants a report at the end, so a clean baseline is captured first.
+description: After finishing a code change, print a short report in the chat showing where the code changed (files and line numbers), a simple ASCII flow of how the changed parts connect, and numbered steps to verify the change works. Use it at the end of any bug fix, feature or refactor, and whenever the user asks "what did you change", "where did the code change", "how do I verify/test this", "show me the changes" or "change report".
 ---
 
 # change-report
 
-People who ask an AI to fix something often can't tell **where** the codebase changed or **how to verify** the fix is real. A text summary is easy to skim past and easy for the agent to get wrong. This skill produces a single HTML page that separates:
+When you finish changing code, end your reply with a short report so the user can see **where** the code changed and **how to verify** it, without reading the whole diff. Keep it to about one screen, and put it in the chat. Don't create files.
 
-- **Facts**: computed from git by a script. The files, lines, categories, sensitive areas and automated red flags. The agent can't misreport these.
-- **Claims**: written by you, the agent. Why each file changed, how the pieces connect, how to verify it, risks and assumptions.
+## 1. Get the facts from git, not from memory
 
-The report then compares the two. A changed file you didn't explain, or a file you described that didn't change, is shown prominently. A check you mark "passed" without real output is shown as "claimed". The point is to make your work **checkable**, not to make it look good, so write the narrative as an honest handover to a careful reviewer.
-
-## Where things are
-
-`SKILL_DIR` is the folder that contains this SKILL.md. The script needs only Python 3.8+ and git:
-
-```
-python3 "$SKILL_DIR/scripts/change_report.py" <start|collect|build|clean> [options]
+```bash
+git status --short          # every changed, added, deleted and untracked file
+git diff --stat HEAD        # size of each change
+git diff -U0 HEAD           # the @@ -a,b +c,d @@ headers give the changed line numbers
 ```
 
-All output goes to `.change-report/` at the repo root. That folder is added to `.git/info/exclude` automatically, so it never gets committed and the user's `.gitignore` is untouched.
+For new untracked files, list them with their line count. Every file that git shows must appear in the report. If one changed that you didn't mean to change, fix it or say so. If the user had uncommitted changes before you started, list only your own.
+Not a git repo? Then list the files you edited from your own record of the session, and say that git wasn't available to confirm the list.
 
-## Workflow
+## 2. Print the report in this format
 
-### 1. Capture a baseline (before editing, if you can)
+````markdown
+## Change report
 
-If you are about to make code changes and the user wants a report at the end (or this skill is triggered before the work starts), run:
+**What changed:** <one sentence, what is different now>
+**Why:** <one sentence, the root cause or the reason>
 
+### Where the code changed
+| File | Lines | What & why |
+|---|---|---|
+| `src/api/checkout.js` | 4–7 | Return 400 when the cart is empty, before any pricing runs |
+| `src/cart/total.js` | 2, 6 | Guard against an empty list; round to cents |
+| `tests/total.test.js` (new) | 1–12 | Tests for the empty cart and rounding |
+
+### Flow
 ```
-python3 "$SKILL_DIR/scripts/change_report.py" start --task "<the user's request in one line>"
-```
+[Cart page] --POST /checkout--> [checkout()]* --calls--> [calculateTotal()]* --> (orders DB)
+                                      |
+                                      +--empty cart--> 400 "Your cart is empty"   (new)
 
-This snapshots the working tree, including uncommitted and untracked files, into a hidden git ref. It does not touch the branch, the index or any files. Without it, the report compares against `HEAD`, so any uncommitted edits the *user* made earlier would be attributed to you. If you're triggered after the work is done, skip this step and tell the user the base is `HEAD`, or pass `--base <ref>` if they name one (for example `--base main` for a whole branch). Use `--to HEAD` as well if your changes are already committed.
-
-If the folder is not a git repository, tell the user and suggest `git init && git add -A && git commit -m baseline` *before* making changes. A report needs something to compare against.
-
-### 2. Do the work
-
-Solve the problem as you normally would. While working, keep note of what you actually run (tests, builds, curl calls) and their real output. You'll need them as evidence.
-
-### 3. Collect the facts
-
-```
-python3 "$SKILL_DIR/scripts/change_report.py" collect
-```
-
-This prints a compact list of every changed file with +/- counts, category, sensitive-area flags and automated findings (leftover debug logs, skipped tests, `@ts-ignore`, possible secrets, swallowed errors and similar), and writes `changes.json`. Read the printed summary. Usually you don't need to open `changes.json`.
-
-Look at it critically before you write anything. Did you change files you didn't mean to (formatting churn, stray debug code, a lockfile)? Fixing those now is better than explaining them later. Re-run `collect` after cleaning up.
-
-### 4. Verify for real
-
-Design checks that would **fail if the fix were wrong**, not just checks that something compiles:
-
-- **Automated**: the narrowest test command that exercises the change (`npm test -- cart`, `pytest tests/test_x.py -k empty`, `go test ./pkg/...`), plus type check, lint or build where relevant. Write a regression test if none exists and it's reasonable to.
-- **Reproduction**: the exact steps or command that showed the bug before, and what it shows now (a curl call, a CLI invocation, a script).
-- **Manual**: for UI or behaviour that can't be automated here, give numbered click-by-click steps and the expected result.
-- **Edge cases**: the boundaries a reviewer would worry about (empty input, unauthenticated user, large data, concurrent requests).
-
-Run every automated check you can and paste the relevant real output (trimmed to the lines that matter, plus the pass/fail summary) into `evidence`. Mark a check `passed` only if you ran it and saw it pass. If you couldn't run it (no database, needs credentials, takes too long), mark it `not_run` and say why in `why`. An honest `not_run` is far more useful than an unverified `passed`. If a check failed, report `failed` with the output. Don't hide it.
-
-### 5. Write the narrative
-
-Write `.change-report/narrative.json`. The full schema with an example is in `references/narrative-schema.md`. Read it the first time you use this skill. In short:
-
-- `title`, `task`, `summary`, `root_cause`, `approach`: plain language a teammate understands without reading the code.
-- `files[]`: **one entry for every changed file** from `collect`, each with `why` (the reason, not a restatement of the diff), `risk` (low/medium/high) and optional line `notes` that pin explanations to specific new-file line numbers in the diff. Lockfiles and generated files still get a one-line entry.
-- `flow`: nodes and edges that show how the changed code connects to the code around it: the caller, the changed function, what it calls, the data store, the UI. Read the code to build it. Don't guess. Include the important *unchanged* neighbours too, because that's what shows the blast radius. Link nodes to files with `file` so their status is filled in automatically. Typically 4–12 nodes.
-- `before_after[]`: concrete observable behaviour per scenario.
-- `verification[]`: from step 4.
-- `risks[]`, `assumptions[]`, `not_verified[]`: be specific. "Didn't test on Safari", "Assumed the `orders.total` column is never null", "Migration not run against production-sized data".
-
-### 6. Build and show the report
-
-```
-python3 "$SKILL_DIR/scripts/change_report.py" build --open
+* = changed   (new) = new path   [ ] = code   ( ) = data/external
 ```
 
-`build` re-collects the facts, so the report always matches the code as it is now. It writes `report.html` (the visual report) and `report.md` (a PR-description-ready summary with a Mermaid diagram that GitHub renders). It prints any trust issues: unexplained files, checks claimed without evidence, missing verification. **Fix those issues in the narrative and rebuild** until the only issues left are genuine (for example a check you honestly could not run).
+### How to verify
+1. ✅ `npm test -- total`: expect 5 passed. *Ran it: 5 passed.*
+2. ⬜ `curl -X POST localhost:3000/checkout -d '{"items":[]}'`: expect `400 {"error":"Your cart is empty"}`
+3. ⬜ In the browser: empty the cart, click Checkout, and expect an inline message instead of an error page.
 
-`--open` opens the default browser. If you're in an environment without one (remote, container), skip it and give the user the printed `file://` path instead. If your harness can display HTML (an artifact or preview pane), show `report.html` there.
+**Watch out:** <risks, side effects, or what you didn't check. Omit this line if there is nothing real to say.>
+````
 
-### 7. Tell the user
+## Rules
 
-In chat, keep it short. The report holds the detail:
-
-- the path to `report.html` (and `report.md` for the PR)
-- one line on what changed and where (the number of files and the key ones)
-- the verification result: what passed, what failed, and what *they* still need to check
-- any high risks or trust issues still showing
-
-## Writing good explanations
-
-- **Why over what.** The diff already shows *what*. Write: "`total` was computed before the discount was applied, so the 0-item path divided by zero. The guard now returns early." Not: "Added an if statement."
-- **Name side effects.** If a shared function changed, say who else calls it and whether they're affected.
-- **Notes go on the lines that need them.** Use `notes` for the subtle lines (the actual fix, a tricky condition, a deliberate behaviour change), not every line.
-- **Small is fine.** For a one-file fix, a two-node flow and one check is right. Don't pad.
-
-## Options reference
-
-| Command | Useful options |
-|---|---|
-| `start` | `--task "..."` |
-| `collect` / `build` | `--base <ref>` compare against a branch or commit instead of the snapshot/HEAD · `--to <ref>` compare to a commit instead of the working tree |
-| `build` | `--narrative path.json` · `--out report.html` · `--open` |
-| `clean` | removes the baseline ref and `.change-report/` (`--keep-reports` keeps the files) |
-| all | `--repo <path>` run against a repo other than the current directory |
+- **Lines** are new-file line numbers taken from the `+c,d` part of the diff hunk headers. Use ranges (`4–7`) and commas, and write `deleted` for a removed file.
+- **Flow**: show the real call path through the changed code. Include one or two unchanged neighbours (the caller, the database, the UI) so the user can see what the change affects. Read the code to get the path; don't guess. Use plain ASCII boxes and arrows, keep lines under about 90 characters, and mark changed parts with `*`. For a one-file change a single line is fine. Skip the flow only when there is truly nothing to connect, such as a docs or config-only change.
+- **Verify**: give 1–5 steps that would *fail if the fix were wrong*. Use real commands for this project: the narrowest test command, a curl or CLI call that reproduces the original problem, or click-by-click UI steps. Put the expected result on every step.
+  - ✅ = you ran it in this session and saw it pass. Add the short result.
+  - ❌ = you ran it and it failed. Add the short result. Never hide a failure.
+  - ⬜ = not run (for the user to do). Never mark ✅ for something you didn't run.
+- Keep it short: no preamble, no repeating the diff, and one line per file.
